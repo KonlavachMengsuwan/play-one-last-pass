@@ -279,6 +279,57 @@ select:hover{background-image:linear-gradient(45deg,transparent 50%,var(--ink) 5
 @media(max-width:435px){.hero .over{font-size:10px;letter-spacing:1px}.hero h1{max-width:calc(100% - 104px)}}
 .to-water{margin-top:11px}
 @media(min-width:391px) and (max-width:435px){.hero .book{top:13px}}
+
+/* Keep the logs and the two decisions within reach on a single-column screen. */
+.jump{display:none}
+.logs,.team-board,.decision{scroll-margin-block:12px}
+@media(max-width:840px){
+  .jump-goal{display:inline-flex;font-size:13px;font-weight:730;color:var(--green);gap:5px;min-height:40px;margin-bottom:-9px}
+}
+@media(max-width:610px){
+  .task{position:relative}
+  .jump-logs{position:absolute;display:inline-flex;right:0;top:-12px;min-height:40px;font-size:12px;gap:4px;color:var(--green)}
+  .jump-logs svg{transform:rotate(180deg)}
+  .task h2{margin-top:8px}
+}
+@media(pointer:coarse),(max-width:610px){
+  nav button,.icon-btn,.book,.primary,select,.digit,.back,.skip{min-height:42px}
+  .info-btn,.text-link,footer button,.help-icon{min-height:40px}
+  .help-icon{min-width:34px}
+  .flag-btn{min-height:40px}
+  .strip{min-height:38px}
+  select{font-size:16px}
+  .choice select{width:100%;min-width:174px}
+  .water label select{max-width:100%}
+  .flag-buttons{gap:4px}
+  .digit{min-height:44px}
+}
+@media(pointer:coarse) and (min-width:611px) and (max-width:1075px){
+  .flags{flex-wrap:wrap}
+  .flag-buttons{flex:1 1 100%;justify-content:space-between}
+  .flag-buttons .flag-btn{flex:1;max-width:64px}
+  .decision{flex-wrap:wrap}
+  .task{flex-basis:100%}
+}
+@media(pointer:coarse) and (min-width:611px) and (max-width:665px){
+  .response{gap:9px}
+  .decision{gap:12px}
+  .submit{padding-top:2px}
+}
+@media(max-width:610px){
+  .hero .book{top:3px}
+  nav .rules{min-width:36px}
+  .flag-btn{min-width:0}
+  .choice{min-width:0}
+  .water label{min-width:0;width:100%}
+  .water label select{width:100%}
+  .task .over{padding-right:97px}
+}
+@media(max-width:365px){
+  .hero .book{font-size:11.5px}
+  .digit{min-width:0}
+  footer div{gap:10px}
+}
 </style>
 </head>
 <body>
@@ -976,9 +1027,11 @@ function header(){
 }
 function hero(){
   const hidden=team && ['camera','pass'].includes(role) && stage==='play';
+  const ready=stage==='play' && (role==='solo'||role==='team');
+  const shortcut=ready?btn('jump:goal','Goal '+(round+1)+' · '+goalName(round)+icon('chevron-down',16),'jump jump-goal'):'';
   return `<section class="hero"><div><div class="over">CASE ${num(c.id)} <span>/ 04</span>${c.id===4?' · TRANSFER TEST':''}</div>
     <h1 id="case-title" tabindex="-1">${c.title}</h1>
-    <p>${hidden?'Keep your notes private. Share the observations with your teammate aloud.':c.brief}</p></div>
+    <p>${hidden?'Keep your notes private. Share the observations with your teammate aloud.':c.brief}</p>${shortcut}</div>
     ${btn('cases',icon('map')+'Casebook'+icon('chevron-down',15),'book')}
     </section>`;
 }
@@ -1040,6 +1093,7 @@ function decision(){
   const explain=round===0?'Count strips where both plots have a valid AX8 reading.':'Start fresh. Count plots where both cameras are valid.';
   return `<section class="decision panel" aria-label="Your decision"><div class="task">
     <div class="over">GOAL ${round+1} OF 2 <span class="steps">▰ ${round?'▰':'▱'}</span></div>
+    ${btn('jump:logs',icon('chevron-down',14)+(team?'Team notes':'Check logs'),'jump jump-logs')}
     <h2>${round?'Save dual-sensor plots':'Save thermal pairs'}</h2><p>${explain}</p></div>
     <div class="response"><label class="choice"><span>Your pass</span><select id="action" aria-label="Your pass">
       <option disabled value="" ${p.action===null?'selected':''}>Choose strip</option>
@@ -1190,10 +1244,20 @@ function choose(action) {
   const p=picks[round];p.action=action;
   announce(actionWord(c,action)+' selected');render();
 }
+function jumpTo(section) {
+  const panel=$(section==='logs'?'.logs,.team-board':'.decision');
+  if(!panel)return;
+  const heading=panel.querySelector('h2');
+  heading.setAttribute('tabindex','-1');
+  heading.focus({preventScroll:true});
+  // In a stacked view keep the goal and its controls together, with the logs just above.
+  panel.scrollIntoView({block:panel.offsetHeight>innerHeight-24?'start':'nearest'});
+}
 function handle(cmd){
   const [type,v,x]=cmd.split(':'),n=Number(v);
   if(type!=='sound')beep(370,.05);
   switch(type){
+    case 'jump':jumpTo(v);break;
     case 'rules':rules();break;
     case 'logging':rules(true);break;
     case 'water':$('.water').scrollIntoView({block:'start'});$('#scenario').focus({preventScroll:true});break;
@@ -1217,10 +1281,10 @@ function handle(cmd){
     case 'again':roleNext=v;role='pass';render(true);break;
     case 'reveal':role=roleNext;seen.add(role);render(true);break;
     case 'pass':roleNext=seen.has('field')?'team':'field';role='pass';render(true);break;
-    case 'back':round=0;render();announce('First goal. You can edit your original choice.');break;
+    case 'back':round=0;render();jumpTo('goal');announce('First goal. You can edit your original choice.');break;
     case 'advance':
       if(picks[round].action===null||picks[round].total===null)return;
-      if(round===0){round=1;beep(580,.1,.06);render();announce('Second goal. Start from the original logs and count dual-sensor plots.');$('.task h2').setAttribute('tabindex','-1');$('.task h2').focus({preventScroll:true});if(innerWidth<780)$('#farm').scrollIntoView({block:'start'});}
+      if(round===0){round=1;beep(580,.1,.06);render();announce('Second goal. Start from the original logs and count dual-sensor plots.');jumpTo('goal');}
       else{
         const s=Rules.score(c,picks,flags);
         history.push({id:c.id,priorTransferView:c.id===4?openedBefore:null,mode:team?'team':'solo',picks,flags,date:new Date().toISOString()});
